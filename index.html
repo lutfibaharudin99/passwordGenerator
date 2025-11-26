@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Generator Kata Sandi</title>
+    <!-- Memuat Tailwind CSS untuk styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Warna latar belakang ringan */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-lg bg-white rounded-xl shadow-2xl p-6 md:p-8">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">
+            Pembuat Kata Sandi Aman
+        </h1>
+
+        <!-- OPSI PANJANG SANDI -->
+        <div class="mb-4">
+            <label for="lengthSlider" class="block text-gray-700 font-semibold mb-2">
+                Panjang Kata Sandi: <span id="lengthValue" class="text-indigo-600">12</span>
+            </label>
+            <input type="range" id="lengthSlider" min="4" max="50" value="12" class="w-full h-2 bg-indigo-100 rounded-lg appearance-none cursor-pointer range-lg">
+        </div>
+
+        <!-- NEW: OPSI KUANTITAS SANDI -->
+        <div class="mb-6">
+            <label for="quantityInput" class="block text-gray-700 font-semibold mb-2">
+                Jumlah Kata Sandi:
+            </label>
+            <input type="number" id="quantityInput" min="1" max="200" value="1" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-center">
+            <p class="text-xs text-gray-500 mt-1">Maksimal 200 kata sandi per pembuatan.</p>
+        </div>
+
+        <!-- OPSI KARAKTER -->
+        <div class="space-y-3 mb-8">
+            <div class="flex items-center">
+                <input type="checkbox" id="includeUppercase" checked class="h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                <label for="includeUppercase" class="ml-3 text-gray-700 select-none">Sertakan Huruf Besar (A-Z)</label>
+            </div>
+            <div class="flex items-center">
+                <input type="checkbox" id="includeLowercase" checked class="h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                <label for="includeLowercase" class="ml-3 text-gray-700 select-none">Sertakan Huruf Kecil (a-z)</label>
+            </div>
+            <div class="flex items-center">
+                <input type="checkbox" id="includeNumbers" checked class="h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                <label for="includeNumbers" class="ml-3 text-gray-700 select-none">Sertakan Angka (0-9)</label>
+            </div>
+            <div class="flex items-center">
+                <input type="checkbox" id="includeSymbols" checked class="h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500">
+                <label for="includeSymbols" class="ml-3 text-gray-700 select-none">Sertakan Simbol (!@#$%, dll.)</label>
+            </div>
+        </div>
+
+        <!-- TOMBOL GENERATE -->
+        <button onclick="generatePasswordUI()" class="w-full py-3 bg-indigo-600 text-white font-bold text-lg rounded-xl hover:bg-indigo-700 transition duration-300 shadow-lg shadow-indigo-500/50 transform hover:scale-[1.01] active:scale-[0.99]">
+            GENERATE KATA SANDI
+        </button>
+        
+        <!-- MESSAGE BOX (Global) -->
+        <div id="messageBox" class="text-center mt-4 text-sm font-medium hidden"></div>
+
+        <!-- NEW: AREA DAFTAR HASIL SANDI -->
+        <div id="bulkResultsContainer" class="mt-8 pt-4 border-t border-gray-200">
+            <h2 id="resultsTitle" class="text-xl font-bold text-gray-800 mb-4 hidden">Hasil Pembuatan Kata Sandi</h2>
+            <div id="passwordListOutput" class="space-y-2 max-h-80 overflow-y-auto p-2 bg-white border border-gray-300 rounded-lg">
+                <!-- Daftar kata sandi akan dimasukkan di sini -->
+                <p id="initialPrompt" class="text-gray-500 text-sm italic text-center">Kata sandi yang dihasilkan akan muncul di sini.</p>
+            </div>
+
+            <!-- Tombol Salin Semua -->
+            <button onclick="copyAllPasswords()" id="copyAllButton" class="w-full py-2 mt-4 bg-teal-500 text-white font-bold text-sm rounded-lg hover:bg-teal-600 transition duration-300 shadow-md hidden">
+                Salin Semua Kata Sandi
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Set karakter yang akan digunakan
+        const CHAR_LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
+        const CHAR_UPPERCASE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const CHAR_NUMBERS = '0123456789';
+        const CHAR_SYMBOLS = '!@#$%^&*()_+[]{}|;:,.<>?';
+
+        // Elemen DOM
+        const lengthSlider = document.getElementById('lengthSlider');
+        const lengthValue = document.getElementById('lengthValue');
+        const quantityInput = document.getElementById('quantityInput');
+        const passwordListOutput = document.getElementById('passwordListOutput');
+        const messageBox = document.getElementById('messageBox');
+        const resultsTitle = document.getElementById('resultsTitle');
+        const copyAllButton = document.getElementById('copyAllButton');
+        const initialPrompt = document.getElementById('initialPrompt');
+
+        // Memperbarui nilai panjang sandi saat slider digeser
+        lengthSlider.addEventListener('input', (e) => {
+            lengthValue.textContent = e.target.value;
+        });
+
+        // Fungsi utama untuk menghasilkan SATU kata sandi
+        function generatePassword(length, options) {
+            let characterPool = '';
+            let mandatoryChars = []; 
+
+            // 1. Kumpulkan karakter yang dipilih
+            if (options.uppercase) {
+                characterPool += CHAR_UPPERCASE;
+                mandatoryChars.push(CHAR_UPPERCASE);
+            }
+            if (options.lowercase) {
+                characterPool += CHAR_LOWERCASE;
+                mandatoryChars.push(CHAR_LOWERCASE);
+            }
+            if (options.numbers) {
+                characterPool += CHAR_NUMBERS;
+                mandatoryChars.push(CHAR_NUMBERS);
+            }
+            if (options.symbols) {
+                characterPool += CHAR_SYMBOLS;
+                mandatoryChars.push(CHAR_SYMBOLS);
+            }
+
+            // Cek jika tidak ada opsi yang dipilih
+            if (characterPool.length === 0) {
+                return null;
+            }
+
+            let passwordArray = [];
+
+            // 2. Tambahkan karakter wajib (minimal satu dari setiap jenis yang dipilih)
+            // Ini memastikan kualitas sandi
+            mandatoryChars.forEach(set => {
+                passwordArray.push(set[Math.floor(Math.random() * set.length)]);
+            });
+
+            // 3. Isi sisa panjang kata sandi
+            const remainingLength = length - passwordArray.length;
+            for (let i = 0; i < remainingLength; i++) {
+                passwordArray.push(characterPool[Math.floor(Math.random() * characterPool.length)]);
+            }
+
+            // 4. Acak urutan array (Fisher-Yates shuffle)
+            for (let i = passwordArray.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [passwordArray[i], passwordArray[j]] = [passwordArray[j], passwordArray[i]];
+            }
+
+            // 5. Gabungkan dan kembalikan
+            return passwordArray.join('');
+        }
+
+        // Fungsi yang dipanggil oleh tombol UI (menghasilkan 1 hingga 200 sandi)
+        function generatePasswordUI() {
+            const length = parseInt(lengthSlider.value);
+            let quantity = parseInt(quantityInput.value);
+
+            // Validasi kuantitas
+            if (isNaN(quantity) || quantity < 1) {
+                quantity = 1;
+                quantityInput.value = 1;
+            }
+            if (quantity > 200) {
+                quantity = 200;
+                quantityInput.value = 200;
+                showMessage("Jumlah sandi disesuaikan ke maksimal 200.", "text-yellow-600");
+            }
+
+
+            const options = {
+                uppercase: document.getElementById('includeUppercase').checked,
+                lowercase: document.getElementById('includeLowercase').checked,
+                numbers: document.getElementById('includeNumbers').checked,
+                symbols: document.getElementById('includeSymbols').checked
+            };
+
+            // Reset pesan
+            messageBox.textContent = "";
+            messageBox.classList.add('hidden');
+            
+            // Cek apakah ada opsi yang dipilih
+            if (!options.uppercase && !options.lowercase && !options.numbers && !options.symbols) {
+                showMessage("Pilih setidaknya satu jenis karakter untuk membuat kata sandi.", "text-red-600");
+                passwordListOutput.innerHTML = '<p class="text-gray-500 text-sm italic text-center">Pilih opsi karakter.</p>';
+                resultsTitle.classList.add('hidden');
+                copyAllButton.classList.add('hidden');
+                return;
+            }
+
+            let outputHTML = '';
+            let successfulCount = 0;
+
+            for (let i = 0; i < quantity; i++) {
+                const newPassword = generatePassword(length, options);
+                if (newPassword) {
+                    outputHTML += `<div class="text-sm font-mono p-1 bg-white border border-gray-100 rounded break-all" data-password="${newPassword}">${newPassword}</div>`;
+                    successfulCount++;
+                }
+            }
+            
+            // Tampilkan hasil
+            passwordListOutput.innerHTML = outputHTML;
+            resultsTitle.classList.remove('hidden');
+            copyAllButton.classList.remove('hidden');
+            initialPrompt.classList.add('hidden');
+            
+            if (successfulCount > 0) {
+                showMessage(`${successfulCount} kata sandi berhasil dibuat!`, "text-green-600");
+            } else {
+                showMessage("Gagal membuat kata sandi.", "text-red-600");
+            }
+        }
+
+        // Fungsi untuk menampilkan pesan (Global)
+        function showMessage(msg, colorClass = "text-red-600") {
+            messageBox.textContent = msg;
+            messageBox.className = `text-center mt-4 text-sm font-medium ${colorClass}`;
+            messageBox.classList.remove('hidden');
+
+            // Sembunyikan pesan setelah 4 detik
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 4000);
+        }
+        
+        // Fungsi untuk menyalin SEMUA kata sandi ke clipboard
+        function copyAllPasswords() {
+            // Ambil semua elemen div yang menyimpan kata sandi
+            const passwordElements = passwordListOutput.querySelectorAll('[data-password]');
+            
+            if (passwordElements.length === 0) {
+                showMessage("Tidak ada kata sandi valid untuk disalin.", "text-red-600");
+                return;
+            }
+
+            // Gabungkan semua kata sandi menjadi satu string, dipisahkan dengan baris baru
+            const passwordsToCopy = Array.from(passwordElements).map(el => el.getAttribute('data-password')).join('\n');
+
+            // Menggunakan execCommand('copy') untuk kompatibilitas iFrame
+            const tempInput = document.createElement('textarea');
+            tempInput.value = passwordsToCopy;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showMessage(`Berhasil menyalin ${passwordElements.length} kata sandi!`, "text-green-600");
+                } else {
+                    showMessage("Gagal menyalin. Silakan salin secara manual.", "text-red-600");
+                }
+            } catch (err) {
+                showMessage("Gagal menyalin. Silakan salin secara manual.", "text-red-600");
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        // Hapus fungsi copyPassword lama yang hanya untuk satu sandi
+        function copyPassword() {
+            // Fungsi ini sekarang tidak digunakan lagi di UI, tetapi dipertahankan untuk menghindari error jika masih ada event handler lama.
+            showMessage("Gunakan tombol 'Salin Semua Kata Sandi' di bawah hasil.", "text-blue-600");
+        }
+
+        // Jalankan generator saat pertama kali dimuat (dengan kuantitas 1 sebagai default)
+        window.onload = generatePasswordUI;
+    </script>
+</body>
+</html>
